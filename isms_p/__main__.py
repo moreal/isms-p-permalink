@@ -1,6 +1,7 @@
 import sys
 
 USAGE = """사용법:
+  python -m isms_p fetch                         sources.json의 공식 게시글에서 PDF 내려받기
   python -m isms_p extract pdfs/YYYY-MM-DD.pdf   PDF -> data/YYYY-MM-DD.json
   python -m isms_p build                         data/*.json -> _site/
   python -m isms_p all [--force]                 data/에 JSON이 없는 pdfs/*.pdf를 추출한 뒤 build
@@ -9,10 +10,13 @@ USAGE = """사용법:
 
 
 def main() -> int:
-    if len(sys.argv) < 2 or sys.argv[1] not in {"extract", "build", "all"}:
+    if len(sys.argv) < 2 or sys.argv[1] not in {"fetch", "extract", "build", "all"}:
         print(USAGE)
         return 2
     cmd, rest = sys.argv[1], sys.argv[2:]
+    if cmd == "fetch":
+        from .fetch import main as m
+        return m(rest)
     if cmd == "extract":
         from .extract import main as m
         return m(rest)

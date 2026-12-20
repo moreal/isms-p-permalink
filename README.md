@@ -28,7 +28,25 @@ isms_p/build.py       JSON -> _site/ (정적 HTML)
 사이트는 `data/*.json`만으로 만들어집니다. 그래서 추출 결과를 사람이 검토하고 고친 뒤 커밋할 수 있고,
 버전 사이의 차이도 JSON diff로 볼 수 있습니다.
 
-## 새 버전 추가
+## 새 버전 추가 (공식 게시글에서 자동으로)
+
+`sources.json`에 버전을 하나 더 적고 `main`에 push하면, GitHub Actions(`fetch.yml`)가
+게시글 페이지에서 PDF 첨부파일을 찾아 내려받고(`pdfs/<버전>.pdf`), 추출해서(`data/<버전>.json`)
+커밋한 뒤 사이트를 다시 배포합니다.
+
+```json
+{
+  "version": "2023-10-31",
+  "title": "ISMS-P 인증기준 안내서(2023.11. 개정)",
+  "page": "https://www.privacy.go.kr/front/bbs/bbsView.do?bbsNo=...&bbscttNo=...",
+  "attachment": "인증기준 안내서"
+}
+```
+
+`attachment`는 첨부파일 이름에 들어 있는 글자입니다. 게시판 다운로드 주소는 토큰이 바뀔 수 있어
+매번 게시글을 다시 읽어 링크를 찾습니다.
+
+## 새 버전 추가 (PDF를 직접)
 
 ```sh
 pip install -r requirements.txt          # pdftotext(poppler)가 있으면 더 잘 읽습니다

@@ -1,0 +1,45 @@
+name: Fetch official PDFs
+
+# sources.json에 새 버전을 적어 push하면 공식 게시글에서 PDF를 받아
+# pdfs/와 data/에 커밋합니다. 끝나면 Pages 배포 워크플로가 이어서 돕니다.
+on:
+  push:
+    branches: [main]
+    paths: [sources.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fetch
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y poppler-utils
+          pip install -r requirements.txt
+      - name: Download PDFs listed in sources.json
+        run: python -m isms_p fetch
+      - name: Extract new PDFs
+        run: |
+          for pdf in pdfs/*.pdf; do
+            v=$(basename "$pdf" .pdf)
+            [ -f "data/$v.json" ] || python -m isms_p extract "$pdf"
+          done
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pdfs data
+          if git diff --cached --quiet; then echo "새로 받은 파일 없음"; exit 0; fi
+          git commit -m "공식 PDF 받아서 추출: $(git diff --cached --name-only | tr '\n' ' ')"
+          git push
