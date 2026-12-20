@@ -406,6 +406,12 @@ def split_cases(raw: str) -> list[str]:
 # --------------------------------------------------------------------------
 
 
+def clean_title(t: str) -> str:
+    """제목에 다음 항목 번호가 붙어 들어오는 경우(분야 요약표) 그 앞에서 자릅니다."""
+    t = re.split(r"\s+[1-9]\.[0-9]{1,2}\.[0-9]{1,2}\s", " " + t + " ")[0]
+    return " ".join(t.split())
+
+
 def tidy(s: str) -> str:
     """보이지 않는 글자를 지우고, 줄바꿈 때문에 '생성· 등록'처럼 벌어진 곳을 붙입니다."""
     s = PUA_RE.sub("", s)
@@ -430,7 +436,7 @@ def extract(pdf: Path, version: str) -> dict:
         from_text = fields_from_lines(t.text)
         merged: dict = {
             "id": iid,
-            "title": tb.title or t.title,
+            "title": clean_title(t.title or tb.title),
             "page": t.page or tb.page,
         }
         for fname in FIELD_LABELS:

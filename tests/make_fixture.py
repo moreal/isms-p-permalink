@@ -56,18 +56,18 @@ def build(out: Path, variant: str):
         for s, (stt, its) in secs.items():
             story.append(Paragraph(f"{s} {stt} " + "." * 40 + " 4", st))
             for i in its:
-                story.append(Paragraph(f"{i} 시험 항목 {i} " + "." * 40 + " 5", st))
+                story.append(Paragraph(f"{i} 시험 항목 {i.replace(".", "-")} " + "." * 40 + " 5", st))
     for d, (dt, secs) in tree.items():
         story += [PageBreak(), Paragraph(f"{d}. {dt}", h1)]
         for s, (stt, its) in secs.items():
             story += [Spacer(1, 8), Paragraph(f"{s} {stt}", h2)]
             for i in its:
-                crit = f"조직은 시험 항목 {i}에 대한 절차를 수립하고 정기적으로 점검하여야 한다."
+                crit = f"조직은 시험 항목 {i.replace(".", "-")}에 대한 절차를 수립하고 정기적으로 점검하여야 한다."
                 if variant == "new" and i == "1.1.2":
-                    crit = f"조직은 시험 항목 {i}에 대한 절차를 수립하고 연 1회 이상 점검하여야 한다."
+                    crit = f"조직은 시험 항목 {i.replace(".", "-")}에 대한 절차를 수립하고 연 1회 이상 점검하여야 한다."
                 long_crit = crit + " 이 문장은 표 안에서 여러 줄로 감기도록 일부러 길게 쓴 시험용 문장입니다."
                 rows = [
-                    [Paragraph("항목", st), Paragraph(f"{i} 시험 항목 {i}", st)],
+                    [Paragraph("항목", st), Paragraph(f"{i} 시험 항목 {i.replace(".", "-")}", st)],
                     [Paragraph("인증기준", st), Paragraph(long_crit, st)],
                     [Paragraph("주요 확인사항", st), Paragraph(
                         f"○ 첫째 확인사항: {i} 절차 문서가 있는가?<br/>○ 둘째 확인사항: 점검 결과를 기록하고 있는가?", st)],
@@ -78,7 +78,7 @@ def build(out: Path, variant: str):
                     ("GRID", (0, 0), (-1, -1), 0.5, "black"),
                     ("VALIGN", (0, 0), (0, -1), "MIDDLE"),
                 ]))
-                story += [Spacer(1, 6), Paragraph(f"{i} 시험 항목 {i}", h2), t, Spacer(1, 4),
+                story += [Spacer(1, 6), Paragraph(f"{i} 시험 항목 {i.replace(".", "-")}", h2), t, Spacer(1, 4),
                           Paragraph("세부 설명", h2),
                           Paragraph(f"이 항목은 2.1.1 시험 항목과 함께 보아야 합니다. {i} 설명 본문입니다.", st),
                           Paragraph("결함사례", h2),

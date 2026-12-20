@@ -27,6 +27,7 @@ class RealGuide2023(unittest.TestCase):
         for iid, it in self.items.items():
             with self.subTest(iid):
                 self.assertTrue(it["title"])
+                self.assertNotRegex(it["title"], r"\d\.\d")
                 self.assertTrue(it["criteria"].endswith("."))
                 self.assertTrue(it["checks"])
                 self.assertTrue(it["defects"])

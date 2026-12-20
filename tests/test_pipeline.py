@@ -39,11 +39,11 @@ class Pipeline(unittest.TestCase):
         dom = self.old["domains"][0]
         self.assertEqual(dom["title"], "시험 영역 가")
         self.assertEqual(dom["sections"][0]["title"], "시험 분야 하나")
-        self.assertEqual(self.items(self.old)["1.1.1"]["title"], "시험 항목 1.1.1")
+        self.assertEqual(self.items(self.old)["1.1.1"]["title"], "시험 항목 1-1-1")
 
     def test_fields(self):
         it = self.items(self.old)["1.1.2"]
-        self.assertTrue(it["criteria"].startswith("조직은 시험 항목 1.1.2"))
+        self.assertTrue(it["criteria"].startswith("조직은 시험 항목 1-1-2"))
         self.assertIn("길게 쓴 시험용 문장입니다.", it["criteria"])
         self.assertEqual(len(it["checks"]), 2)
         self.assertEqual(it["laws"], ["시험법 제1조", "시험법 시행령 제2조"])
