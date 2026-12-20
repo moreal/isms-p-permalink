@@ -47,7 +47,20 @@ def fingerprint(it: dict) -> str:
 
 
 def para(text: str) -> str:
-    return "".join(f"<p>{escape(p)}</p>" for p in text.split("\n") if p.strip())
+    out = []
+    for p in text.split("\n"):
+        p = p.strip()
+        if not p:
+            continue
+        if p.startswith(("▶", "▷")):
+            out.append(f'<p class="sub">{escape(p.lstrip("▶▷ "))}</p>')
+        elif p.startswith(("·", "ㆍ", "-", "–")):
+            out.append(f'<p class="sub2">{escape(p.lstrip("·ㆍ-– "))}</p>')
+        elif p.startswith("※"):
+            out.append(f'<p class="note">{escape(p)}</p>')
+        else:
+            out.append(f"<p>{escape(p)}</p>")
+    return "".join(out)
 
 
 def render_item(it: dict, version: str, prev: dict | None, prev_version: str | None) -> str:

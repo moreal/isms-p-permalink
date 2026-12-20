@@ -110,13 +110,24 @@ def page_texts(pdf: Path) -> list[str]:
         return [p.extract_text(layout=True) or "" for p in doc.pages]
 
 
+SIDE_TAB_RE = re.compile(r"\s{3,}[가-힣0-9]$")
+
+
+def strip_side_tab(ln: str) -> str:
+    """페이지 오른쪽 끝에 세로로 찍힌 장 탭 글자('관','리','체' ...)를 지웁니다."""
+    ln = ln.rstrip()
+    if re.fullmatch(r"\s*[가-힣0-9]", ln) and len(ln) - len(ln.lstrip()) > 40:
+        return ""
+    return SIDE_TAB_RE.sub("", ln)
+
+
 def strip_running_lines(pages: list[str]) -> list[list[str]]:
     """여러 페이지에 반복되는 머리글/바닥글과 쪽번호를 지웁니다."""
     def norm(ln: str) -> str:
         return re.sub(r"[0-9]+", "#", squash(ln))
 
     edge = Counter()
-    split = [p.splitlines() for p in pages]
+    split = [[strip_side_tab(ln) for ln in p.splitlines()] for p in pages]
     for lines in split:
         nonblank = [ln for ln in lines if ln.strip()]
         for ln in set(norm(x) for x in nonblank[:2] + nonblank[-2:]):
@@ -145,15 +156,29 @@ class Item:
 
 
 def table_rows(pdf: Path):
+    """표의 각 행을 (쪽, [첫 칸 글자, 나머지 칸 글자])로 돌려줍니다.
+
+    안내서 표는 칸 경계선이 일부만 그려져 있어 pdfplumber가 내용 칸을 비워 두는 일이
+    있습니다. 그래서 행의 위아래 경계만 표에서 얻고, 첫 칸 오른쪽 영역을 잘라
+    글자를 따로 읽습니다."""
     import pdfplumber
 
     with pdfplumber.open(pdf) as doc:
         for pno, page in enumerate(doc.pages, start=1):
-            for table in page.extract_tables():
-                for row in table:
-                    cells = [(c or "").strip() for c in row]
-                    if any(cells):
-                        yield pno, cells
+            for table in page.find_tables():
+                x0, _, x1, _ = table.bbox
+                for row in table.rows:
+                    cells = [c for c in row.cells if c]
+                    if not cells:
+                        continue
+                    first = cells[0]
+                    label = (page.crop(first).extract_text() or "").strip()
+                    rest_box = (first[2], row.bbox[1], x1, row.bbox[3])
+                    rest = ""
+                    if rest_box[2] - rest_box[0] > 1 and rest_box[3] - rest_box[1] > 1:
+                        rest = (page.crop(rest_box).extract_text() or "").strip()
+                    if label or rest:
+                        yield pno, [label, rest]
 
 
 def items_from_tables(pdf: Path) -> dict[str, Item]:
@@ -188,20 +213,17 @@ def items_from_tables(pdf: Path) -> dict[str, Item]:
                 current.fields["criteria"] = body
             continue
         # (b) '인증기준 | 내용' 같은 라벨 행
-        label = next((c for c in cells if c), "")
-        fname = match_label(label)
-        if fname and current is not None:
-            rest = [c for c in cells[cells.index(label) + 1 :] if c]
-            if rest:
-                prev = current.fields.get(fname, "")
-                current.fields[fname] = (prev + "\n" + "\n".join(rest)).strip()
+        fname = match_label(cells[0])
+        if fname and current is not None and cells[1]:
+            prev = current.fields.get(fname, "")
+            current.fields[fname] = (prev + "\n" + cells[1]).strip()
     return items
 
 
 # --------------------------------------------------------------------------
 # 3) 본문 텍스트에서 항목 경계 찾기
 
-HEAD_RE = re.compile(rf"^\s*(?:항목\s+)?{ITEM_ID_RE}\.?\s+(?P<title>\S.{{0,60}}?)\s*$")
+HEAD_RE = re.compile(rf"^\s*(?P<prefix>항\s*목\s+)?{ITEM_ID_RE}\.?\s+(?P<title>\S.{{0,60}}?)\s*$")
 SECTION_RE = re.compile(r"^\s*(?P<id>[1-9]\.[0-9]{1,2})\.?\s+(?P<title>[^\d\s].{0,40}?)\s*$")
 DOMAIN_RE = re.compile(r"^\s*(?P<id>[1-9])\.\s+(?P<title>[^\d\s].{0,40}?)\s*$")
 
@@ -240,6 +262,10 @@ def items_from_text(pages: list[list[str]]):
         m = HEAD_RE.match(ln)
         if m and not TOC_RE.search(ln) and looks_like_title(m["title"]):
             cands.append((idx, m["id"]))
+    # 안내서처럼 '항 목 1.1.1 ...' 줄이 있으면 그 줄만 항목 시작으로 봅니다(요약표·목차 제외).
+    prefixed = [c for c in cands if HEAD_RE.match(flat[c[0]][1])["prefix"]]
+    if len({c[1] for c in prefixed}) >= max(5, len({c[1] for c in cands}) // 2):
+        cands = prefixed
     # 같은 번호가 연달아 나오면(제목 + 표 첫 행) 첫 번째만 남깁니다.
     dedup = []
     for c in cands:
@@ -276,20 +302,24 @@ def items_from_text(pages: list[list[str]]):
         first_idx.setdefault(d, idx)
         first_idx.setdefault(s, idx)
     titles: dict[str, str] = {}
+    # 목차가 가장 정확합니다. 본문 후보는 목차에 없는 것만 채웁니다.
+    for _, ln in flat:
+        if not TOC_RE.search(ln):
+            continue
+        ln2 = TOC_RE.sub("", ln).rstrip(" .·…0123456789")
+        for rx in (SECTION_RE, DOMAIN_RE):
+            m = rx.match(ln2)
+            if m and m["id"] in first_idx and m["id"] not in titles and looks_like_title(m["title"]):
+                titles[m["id"]] = " ".join(m["title"].split())
+    toc_ids = set(titles)
     for idx, (_, ln) in enumerate(flat):
         if TOC_RE.search(ln):
             continue
         for rx in (SECTION_RE, DOMAIN_RE):
             m = rx.match(ln)
-            if m and looks_like_title(m["title"]) and m["id"] in first_idx and idx <= first_idx[m["id"]]:
+            if (m and m["id"] not in toc_ids and looks_like_title(m["title"])
+                    and m["id"] in first_idx and idx <= first_idx[m["id"]]):
                 titles[m["id"]] = " ".join(m["title"].split())  # 뒤에 나온 후보가 덮어씀
-    # 본문에서 못 찾으면 목차에서라도
-    for _, ln in flat:
-        ln2 = TOC_RE.sub("", ln).rstrip(" .·…0123456789")
-        for rx in (SECTION_RE, DOMAIN_RE):
-            m = rx.match(ln2)
-            if m and m["id"] not in titles and m["id"] in first_idx and looks_like_title(m["title"]):
-                titles[m["id"]] = " ".join(m["title"].split())
     return items, titles
 
 
@@ -316,11 +346,71 @@ def fields_from_lines(lines: list[str]) -> dict[str, str]:
                 out.setdefault(cur, []).append(rest)
             continue
         if stripped:
+            if cur == "evidence" and not out.get("evidence") and squash(stripped) in {"예시", "(예시)"}:
+                continue
             out.setdefault(cur, []).append(ln)
     return {k: "\n".join(v) for k, v in out.items() if k != "skip"}
 
 
+PUA_RE = re.compile(r"[\ue000-\uf8ff]")
+PARA_BULLET_RE = re.compile(r"^(?:[▶▷※·ㆍ○●■□◆◇•\-–\uf000-\uf0ff]|[①-⑳]|\(?[0-9]{1,2}\))")
+
+
+def format_details(raw: str) -> str:
+    """세부 설명: 들여쓰기와 글머리표로 문단을 나누고, 줄바꿈으로 끊긴 문장은 잇습니다.
+    결과는 한 줄이 한 문단입니다."""
+    lines = [ln.rstrip() for ln in raw.splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    base = min(len(ln) - len(ln.lstrip()) for ln in lines)
+    blocks: list[list] = []  # [text, is_bullet]
+    for ln in lines:
+        ind = len(ln) - len(ln.lstrip()) - base
+        text = re.sub(r"\s{2,}", " ", ln.strip())
+        para_start = bool(PUA_RE.match(text))  # 안내서의 큰 문단 글머리표(보이지 않는 글자)
+        text = PUA_RE.sub("", text).strip()
+        if not text:
+            continue
+        sub_bullet = not para_start and bool(PARA_BULLET_RE.match(text))
+        if not blocks or para_start or sub_bullet:
+            blocks.append([text, sub_bullet])
+            continue
+        prev, prev_sub = blocks[-1]
+        if ind <= 1 and (prev_sub or prev.endswith((".", "?", ":"))):
+            blocks.append([text, False])
+        else:
+            blocks[-1][0] = prev + " " + text
+    return "\n".join(b[0] for b in blocks)
+
+
+def split_lines(raw: str) -> list[str]:
+    """증거자료처럼 한 줄에 하나씩 적힌 목록."""
+    out = []
+    for ln in raw.splitlines():
+        ln = BULLET_RE.sub("", ln.strip(), count=1).strip()
+        if ln:
+            out.append(re.sub(r"\s{2,}", " ", ln))
+    return out
+
+
+def split_cases(raw: str) -> list[str]:
+    """결함사례: '사례 1 : ...' 단위로 나눕니다. 그런 표시가 없으면 글머리표 단위로."""
+    text = " ".join(ln.strip() for ln in raw.splitlines() if ln.strip())
+    text = re.sub(r"\s{2,}", " ", text)
+    parts = re.split(r"\s*사례\s*\d+\s*[:：]\s*", text)
+    if len(parts) > 1:
+        return [p.strip() for p in parts if p.strip()]
+    return split_list(raw)
+
+
 # --------------------------------------------------------------------------
+
+
+def tidy(s: str) -> str:
+    """보이지 않는 글자를 지우고, 줄바꿈 때문에 '생성· 등록'처럼 벌어진 곳을 붙입니다."""
+    s = PUA_RE.sub("", s)
+    s = re.sub(r"(?<=[가-힣A-Za-z0-9])([·ㆍ/])\s+(?=[가-힣A-Za-z0-9])", r"\1", s)
+    return re.sub(r"[ \t]{2,}", " ", s).strip()
 
 
 def extract(pdf: Path, version: str) -> dict:
@@ -345,7 +435,22 @@ def extract(pdf: Path, version: str) -> dict:
         }
         for fname in FIELD_LABELS:
             raw = tb.fields.get(fname) or from_text.get(fname, "")
-            merged[fname] = split_list(raw) if fname in LIST_FIELDS else clean_text(raw)
+            if fname == "details":
+                merged[fname] = format_details(raw)
+            elif fname == "evidence":
+                merged[fname] = split_lines(raw)
+            elif fname == "defects":
+                merged[fname] = split_cases(raw)
+            elif fname in LIST_FIELDS:
+                merged[fname] = split_list(raw)
+            else:
+                merged[fname] = clean_text(raw)
+        for fname in FIELD_LABELS:
+            v = merged[fname]
+            if isinstance(v, list):
+                merged[fname] = [x for x in (tidy(y) for y in v) if x]
+            else:
+                merged[fname] = "\n".join(tidy(x) for x in v.split("\n") if tidy(x))
         if not merged["criteria"] and from_text.get("body"):
             # 라벨 없이 본문만 있는 경우 첫 문단을 인증기준으로
             merged["criteria"] = clean_text(from_text["body"]).split("\n")[0]

@@ -41,3 +41,10 @@ h3 { margin-top:2rem; color:var(--muted); }
 body.index main { margin: 0 auto; }
 .versions li { margin: .3rem 0; }
 @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } .toc { display:none; } .top #filter { min-width: 0; width:100%; } }
+.field p { margin: .35rem 0; }
+.field p.sub { padding-left: 1.1rem; position: relative; margin: .15rem 0; }
+.field p.sub::before { content: "▸"; position: absolute; left: .2rem; color: var(--muted); }
+.field p.sub2 { padding-left: 2.2rem; position: relative; margin: .1rem 0; font-size: .95em; }
+.field p.sub2::before { content: "·"; position: absolute; left: 1.4rem; color: var(--muted); }
+.field p.note { padding-left: 1.1rem; color: var(--muted); font-size: .95em; }
+.field-defects li, .field-checks li { margin: .2rem 0; }
