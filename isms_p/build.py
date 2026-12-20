@@ -205,13 +205,22 @@ def render_index(versions: list[dict], latest: str) -> str:
 
 def build(data_dir: Path, out: Path) -> list[str]:
     versions = load_versions(data_dir)
-    if not versions:
-        raise SystemExit(f"{data_dir}에 버전 데이터(JSON)가 없습니다. 먼저 extract를 실행하세요.")
     if out.exists():
         shutil.rmtree(out)
     (out / "assets").mkdir(parents=True)
     for f in ASSETS.iterdir():
         shutil.copy(f, out / "assets" / f.name)
+    if not versions:
+        # 아직 PDF를 넣지 않았을 때도 배포가 실패하지 않도록 안내 페이지만 만듭니다.
+        print(f"{data_dir}에 버전 데이터(JSON)가 없어 안내 페이지만 만듭니다.")
+        (out / "index.html").write_text(
+            '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + SITE_TITLE
+            + '</title><link rel="stylesheet" href="./assets/style.css"></head><body class="index"><main><h1>'
+            + SITE_TITLE + '</h1><p>아직 올라온 버전이 없습니다.</p></main></body></html>\n',
+            encoding="utf-8",
+        )
+        (out / ".nojekyll").write_text("")
+        return []
 
     names = [d["version"] for d in versions]
     latest = names[-1]
